@@ -1,0 +1,11 @@
+{
+    "id": "{095EB2A5-368D-4F8E-9227-E6339B809BCB}",
+    "name": "Heizkoerper",
+    "type": 3,
+    "vendor": "bresden5",
+    "aliases": ["Heizkörpersteuerung für KNX und MQTT"],
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "HKST"
+}

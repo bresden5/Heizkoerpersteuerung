@@ -1,0 +1,23 @@
+{
+    "elements": [
+        {"type":"SelectVariable","name":"Target","caption":"Gerätevariable mit Aktion"},
+        {"type":"Select","name":"Kind","caption":"Steuerung","options":[
+            {"caption":"KNX HVAC-Betriebsart (Integer)","value":1},
+            {"caption":"Thermostat-Sollwert in °C (Float)","value":2}
+        ]},
+        {"type":"SelectVariable","name":"Calendar","caption":"Geplante Abwesenheit (Boolean, optional)"},
+        {"type":"Select","name":"AwayMode","caption":"KNX im Urlaub","options":[
+            {"caption":"Standby (2)","value":2},
+            {"caption":"Nacht (3)","value":3}
+        ]},
+        {"type":"NumberSpinner","name":"AwayTemp","caption":"Sollwert im Urlaub (°C)","digits":1,"minimum":5,"maximum":35},
+        {"type":"Label","caption":"Nur der zur Steuerung passende Urlaubswert wird verwendet."},
+        {"type":"CheckBox","name":"Enabled","caption":"Gerätebefehle freigeben (sonst Testbetrieb)"}
+    ],
+    "actions":[
+        {"type":"Button","caption":"Erneut prüfen","onClick":"HKST_Sync($id);"}
+    ],
+    "status":[
+        {"code":201,"icon":"error","caption":"Konfiguration oder Geräteaktion prüfen (siehe Meldung)"}
+    ]
+}
