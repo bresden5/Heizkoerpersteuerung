@@ -20,7 +20,7 @@ function IPS_SemaphoreEnter($name, $timeout) { return true; }
 function IPS_SemaphoreLeave($name) {}
 class IPSModule {
     public $InstanceID = 100;
-    public $props = ['Kind'=>2, 'Target'=>10, 'Calendar'=>12, 'Enabled'=>false, 'AwayTemp'=>16.0, 'AwayMode'=>3];
+    public $props = ['Kind'=>2, 'Target'=>10, 'Calendar'=>12, 'UseNormal'=>false, 'UseHoliday'=>false, 'Enabled'=>false, 'AwayTemp'=>16.0, 'AwayMode'=>3];
     public $vars = ['Manual'=>false];
     public $state = '{}';
     function ReadPropertyInteger($k) { return $this->props[$k]; }
@@ -72,3 +72,77 @@ check(!$n->Sync(), 'Zielwechsel gesperrt');
 $n->props['Target'] = 11;
 $n->RequestAction('Manual',false);
 check(end($commands) === [11,2], 'KNX Rückkehr');
+
+$events = [];
+$ids = [];
+function IPS_GetObjectIDByIdent($ident, $parent) { return $GLOBALS['ids'][$ident] ?? false; }
+function IPS_CreateEvent($type) {
+    $id = 500 + count($GLOBALS['events']);
+    $GLOBALS['events'][$id] = ['EventType'=>$type];
+    return $id;
+}
+function IPS_SetParent($id,$parent) { return $parent === 100; }
+function IPS_SetName($id,$name) { return true; }
+function IPS_SetIdent($id,$ident) { $GLOBALS['ids'][$ident] = $id; return true; }
+function IPS_SetEventScheduleAction($id,$action,$name,$color,$script) {
+    return $script === 'HKST_Sync($_IPS["TARGET"]);';
+}
+function IPS_SetEventScheduleGroup($id,$day,$mask) {
+    $GLOBALS['events'][$id]['ScheduleGroups'][$day] = ['Days'=>$mask,'Points'=>[]];
+    return true;
+}
+function IPS_SetEventScheduleGroupPoint($id,$day,$point,$h,$m,$s,$action) {
+    $GLOBALS['events'][$id]['ScheduleGroups'][$day]['Points'][$point] =
+        ['ActionID'=>$action,'Start'=>['Hour'=>$h,'Minute'=>$m,'Second'=>$s]];
+    return true;
+}
+function IPS_SetEventActive($id,$active) { $GLOBALS['events'][$id]['EventActive']=$active; return true; }
+function IPS_EventExists($id) { return isset($GLOBALS['events'][$id]); }
+function IPS_GetEvent($id) { return $GLOBALS['events'][$id]; }
+$t = new Heizkoerper();
+$t->props += ['NormalDayTemp'=>22.5,'NormalNightTemp'=>18.0,'HolidayDayTemp'=>17.5,'HolidayNightTemp'=>15.5,
+    'NormalDayMode'=>1,'NormalNightMode'=>3,'HolidayDayMode'=>2,'HolidayNightMode'=>3];
+$t->props['UseNormal'] = $t->props['UseHoliday'] = true;
+$commands = [];
+check(!$t->Sync() && !$commands, 'Fehlender Plan');
+$t->CreatePlans();
+$t->CreatePlans();
+check(count($events) === 2 && count($events[500]['ScheduleGroups']) === 7, 'Einmalige Anlage beider Pläne');
+$phase = new ReflectionMethod(Heizkoerper::class, 'phase');
+$phase->setAccessible(true);
+$week = $events[500]['ScheduleGroups'];
+check($phase->invoke(null,$week,0,21599) === 'Night' && $phase->invoke(null,$week,0,21600) === 'Day', 'Schaltgrenze');
+check($phase->invoke(null,$week,6,21600) === 'Night', 'Wochenende');
+check($phase->invoke(null,[$week[6]],0,60) === 'Night', 'Wochenwechsel');
+check($phase->invoke(null,[$week[0]],0,0) === 'Night', 'Mitternacht');
+function constantPlan($id,$action) {
+    IPS_SetEventScheduleGroup($id,0,127);
+    $GLOBALS['events'][$id]['ScheduleGroups'] = [$GLOBALS['events'][$id]['ScheduleGroups'][0]];
+    IPS_SetEventScheduleGroupPoint($id,0,0,0,0,0,$action);
+}
+constantPlan(500,1);
+constantPlan(501,2);
+$custom = $events;
+$t->CreatePlans();
+check($events === $custom, 'Bestehende Planänderungen bleiben erhalten');
+check($t->Sync() && !$commands && str_contains($t->vars['Info'],'22.5'), 'Vorschau Normalplan');
+$t->props['Enabled'] = true;
+check($t->Sync() && $t->Sync() && $commands === [[10,22.5]], 'Normalplan ohne Doppelversand');
+check(!$t->Plan(27) && count($commands) === 1, 'Keine konkurrierenden Planquellen');
+$values[12] = true;
+check($t->Sync() && end($commands) === [10,15.5], 'Laufenden Urlaubsplan direkt übernehmen');
+constantPlan(500,2);
+constantPlan(501,1);
+check($t->Sync() && end($commands) === [10,17.5], 'Urlaubsplan wechselt auf Tag');
+$values[12] = false;
+check($t->Sync() && end($commands) === [10,18.0], 'Rückkehr zur aktuellen Normalphase');
+$events[500]['EventActive'] = false;
+check(!$t->Sync() && count($commands) === 4, 'Deaktivierter Plan versendet nichts');
+$t->props['UseNormal'] = false;
+$t->props['Target'] = 11;
+$t->props['Kind'] = 1;
+$t->Plan(1);
+$t->RequestAction('Manual', true);
+check($t->Plan(3) && end($commands) === [11,2], 'Externer KNX-Plan und interner Urlaub');
+$t->RequestAction('Manual', false);
+check(end($commands) === [11,3], 'Rückkehr zur externen KNX-Anforderung');

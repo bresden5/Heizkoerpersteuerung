@@ -3,8 +3,10 @@
     "author": "bresden5",
     "name": "Heizkoerpersteuerung",
     "url": "https://github.com/bresden5/Heizkoerpersteuerung",
-    "compatibility": {"version": "8.0"},
-    "version": "0.1",
-    "build": 1,
-    "date": 1798114676
+    "compatibility": {
+        "version": "8.0"
+    },
+    "version": "0.2",
+    "build": 2,
+    "date": 1798142233
 }
